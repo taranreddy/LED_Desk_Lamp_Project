@@ -1,42 +1,37 @@
-# LED Desk Lamp Manufacturing MES
+# LED Bedside-Lamp Production Line
 
-This Python project implements a configurable manufacturing production line for
-LED desk lamps. It follows a backend/domain model, Tkinter HMI, MES, InfluxDB,
-Grafana, work-order recipes, rejection logging, and component genealogy.
+A Python simulation of a bedside lamp assembly line, based on the supplied
+ball-pen production-line reference.
 
-## Product and process
-
-One desk lamp contains four components:
-
-1. Base
-2. LED module
-3. Adjustable or fixed arm
-4. Shade or diffuser
-
-The process is component making, component quality control, bin storage,
-assembly, final inspection, electrical testing, packaging, and shipment.
+The lamp consists of four components: a base, stem, LED module, and shade.
+Each component is manufactured and inspected before the good parts are
+assembled. Finished lamps pass final inspection, an LED electrical test, and
+packaging. Defective parts and failed lamps are counted and shown with the
+reason for rejection.
 
 ## Run the HMI
 
 ```powershell
-python mes_hmi.py
+python hmi.py
 ```
 
-## Run InfluxDB and Grafana
+Use **Start** to run the continuous simulation and **Stop** to pause production.
+The HMI displays the current station, packaged-lamp count, total rejects, and a
+rejection log.
+
+## Run the backend simulation
 
 ```powershell
-docker compose up -d
+python prod.py
 ```
 
-- Grafana: http://localhost:3000
-- InfluxDB: http://localhost:8086
-- Grafana login: `admin` / `ledlamp-admin`
+## Create the animated production-line GIF
 
-The HMI publishes production and rejection counts to InfluxDB automatically
-when the database is available.
-
-## Run tests
+Install the animation dependencies, then run:
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m pip install matplotlib pillow
+python anim.py
 ```
+
+This creates `led_bedside_lamp.gif` in the project folder.
