@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import time
 from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import dataclass, field
@@ -23,6 +24,9 @@ class Component:
     name: str
     serial: int
     quality: Quality = Quality.OK
+    variant: str = ""
+    machine: str = ""
+    timestamp: float = field(default_factory=time.time)
 
 
 @dataclass
@@ -31,6 +35,9 @@ class BedsideLamp:
     components: Dict[str, Component] = field(default_factory=dict)
     quality: Quality = Quality.OK
     packaged: bool = False
+    order_number: int = 0
+    order_name: str = ""
+    timestamp: float = field(default_factory=time.time)
 
     def is_complete(self) -> bool:
         return all(self.components.get(name) is not None for name in COMPONENT_NAMES)
@@ -57,9 +64,12 @@ class Station(ABC):
 
 
 class ComponentMaker(Station):
-    def __init__(self, component_name: str, defect_rate: float = 0.04):
+    def __init__(self, component_name: str, defect_rate: float = 0.04,
+                 variant: str = "", machine_id: str = ""):
         super().__init__(f"Make {component_name}", defect_rate)
         self.component_name = component_name
+        self.variant = variant
+        self.machine_id = machine_id or f"MKR-{component_name.upper()}-1"
         self._counter = 0
 
     def process(self, _ignored=None) -> Component:
@@ -69,6 +79,9 @@ class ComponentMaker(Station):
             name=self.component_name,
             serial=self._counter,
             quality=self._maybe_defect(),
+            variant=self.variant,
+            machine=self.machine_id,
+            timestamp=time.time(),
         )
         self.log(f"made {part.name} #{part.serial} -> {part.quality.name}")
         return part
@@ -90,13 +103,17 @@ class AssemblyStation(Station):
         super().__init__("Assembly", defect_rate)
         self._counter = 0
 
-    def process(self, parts: Dict[str, Component]) -> BedsideLamp:
+    def process(self, parts: Dict[str, Component], order_number: int = 0,
+                order_name: str = "") -> BedsideLamp:
         self._counter += 1
         self.processed += 1
         lamp = BedsideLamp(
             serial=self._counter,
             components=parts,
             quality=self._maybe_defect(),
+            order_number=order_number,
+            order_name=order_name,
+            timestamp=time.time(),
         )
         self.log(f"assembled lamp #{lamp.serial} -> {lamp.quality.name}")
         return lamp
@@ -149,14 +166,26 @@ class ProductionLine:
 
     COMPONENT_NAMES = COMPONENT_NAMES
 
-    def __init__(self):
+    def __init__(self, order_number: int = 0, order_name: str = "",
+                 part_variants: Optional[Dict[str, str]] = None,
+                 defect_multipliers: Optional[Dict[str, float]] = None):
+        self.order_number = order_number
+        self.order_name = order_name or "Bedside Lamp"
+        part_variants = part_variants or {}
+        defect_multipliers = defect_multipliers or {}
+        base_rates = {
+            "base": 0.03,
+            "stem": 0.04,
+            "led_module": 0.06,
+            "shade": 0.035,
+        }
         self.makers = {
-            name: ComponentMaker(name, defect_rate={
-                "base": 0.03,
-                "stem": 0.04,
-                "led_module": 0.06,
-                "shade": 0.035,
-            }[name])
+            name: ComponentMaker(
+                name,
+                defect_rate=base_rates[name] * defect_multipliers.get(name, 1.0),
+                variant=part_variants.get(name, ""),
+                machine_id=f"MKR-{name.upper()}-{order_number or 1}",
+            )
             for name in COMPONENT_NAMES
         }
         self.qcs = {
@@ -181,7 +210,9 @@ class ProductionLine:
 
     def _assemble_one(self) -> Optional[BedsideLamp]:
         parts = {name: self.bins[name].popleft() for name in COMPONENT_NAMES}
-        lamp = self.assembly.process(parts)
+        lamp = self.assembly.process(
+            parts, self.order_number, self.order_name
+        )
         lamp = self.final_qc.process(lamp)
         if lamp is None:
             return None

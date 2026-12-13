@@ -1,13 +1,10 @@
-# LED Bedside-Lamp Production Line
+# LED Bedside-Lamp Production MES
 
-A Python simulation of a bedside lamp assembly line, based on the supplied
-ball-pen production-line reference.
-
-The lamp consists of four components: a base, stem, LED module, and shade.
-Each component is manufactured and inspected before the good parts are
-assembled. Finished lamps pass final inspection, an LED electrical test, and
-packaging. Defective parts and failed lamps are counted and shown with the
-reason for rejection.
+A Python simulation and manufacturing execution system for producing LED
+bedside lamps. Each lamp uses four tracked components: a base, stem, LED
+module, and shade. Components are manufactured and quality-checked before
+assembly; finished lamps pass final inspection, electrical testing, and
+packaging.
 
 ## Run the HMI
 
@@ -15,14 +12,33 @@ reason for rejection.
 python hmi.py
 ```
 
-Use **Start** to run the continuous simulation and **Stop** to pause production.
-The HMI displays the current station, packaged-lamp count, total rejects, and a
-rejection log.
+The light sage-and-teal HMI supports:
+
+- Work-order queues with editable targets and lamp-part variants.
+- Built-in and locally saved recipes.
+- Live line stage, batch progress, packaged quantity, rejection count, and yield.
+- Rejection history with station and failure reason.
+- Lamp genealogy linking each packaged lamp to component serials, variants,
+  machine IDs, and timestamps.
+- **Export production report PDF** for session totals, work orders, rejections,
+  and genealogy.
+
+The simulation runs work orders sequentially. Stop ends the active order; any
+unfinished quantity is reported as partial production, and queued orders can
+still be started. Configure a new queue after the current queue completes.
+Production records are held in memory for the current application session and
+are not retained after the app closes.
 
 ## Run the backend simulation
 
 ```powershell
 python prod.py
+```
+
+## Run tests
+
+```powershell
+python -m unittest discover -s tests -v
 ```
 
 ## Create the animated production-line GIF
