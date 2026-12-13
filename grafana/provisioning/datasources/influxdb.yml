@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: InfluxDB-LedLamp
+    type: influxdb
+    uid: influxdb-ledlamp
+    access: proxy
+    url: http://influxdb:8086
+    jsonData:
+      version: Flux
+      organization: ledlamp-org
+      defaultBucket: ledlamp
+      tlsSkipVerify: true
+    secureJsonData:
+      token: ledlamp-super-secret-token
+    isDefault: true
