@@ -1,4 +1,4 @@
-"""Backend simulation for an LED bedside-lamp production line."""
+"""Backend simulation for a wooden table production line."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ class Quality(Enum):
     DEFECTIVE = auto()
 
 
-COMPONENT_NAMES = ("base", "stem", "led_module", "shade")
+COMPONENT_NAMES = ("tabletop", "leg_set", "apron_set", "hardware_kit")
 
 
 @dataclass
@@ -26,10 +26,11 @@ class Component:
 
 
 @dataclass
-class BedsideLamp:
+class Table:
     serial: int
     components: Dict[str, Component] = field(default_factory=dict)
     quality: Quality = Quality.OK
+    finished: bool = False
     packaged: bool = False
 
     def is_complete(self) -> bool:
@@ -90,72 +91,73 @@ class AssemblyStation(Station):
         super().__init__("Assembly", defect_rate)
         self._counter = 0
 
-    def process(self, parts: Dict[str, Component]) -> BedsideLamp:
+    def process(self, parts: Dict[str, Component]) -> Table:
         self._counter += 1
         self.processed += 1
-        lamp = BedsideLamp(
+        table = Table(
             serial=self._counter,
             components=parts,
             quality=self._maybe_defect(),
         )
-        self.log(f"assembled lamp #{lamp.serial} -> {lamp.quality.name}")
-        return lamp
+        self.log(f"assembled table #{table.serial} -> {table.quality.name}")
+        return table
 
 
 class FinalInspection(Station):
-    def process(self, lamp: BedsideLamp) -> Optional[BedsideLamp]:
+    def process(self, table: Table) -> Optional[Table]:
         self.processed += 1
-        if not lamp.is_complete():
+        if not table.is_complete():
             self.rejected += 1
-            self.log(f"REJECT lamp #{lamp.serial}: missing component")
+            self.log(f"REJECT table #{table.serial}: missing component")
             return None
-        if lamp.quality is Quality.DEFECTIVE:
+        if table.quality is Quality.DEFECTIVE:
             self.rejected += 1
-            self.log(f"REJECT lamp #{lamp.serial}: assembly defect")
+            self.log(f"REJECT table #{table.serial}: assembly defect")
             return None
-        self.log(f"PASS lamp #{lamp.serial}")
-        return lamp
+        self.log(f"PASS table #{table.serial}")
+        return table
 
 
-class ElectricalTest(Station):
-    """Checks that the assembled LED lamp powers on safely."""
+class FinishInspection(Station):
+    """Checks the simulated wood-finish quality before packaging."""
 
-    def __init__(self, defect_rate: float = 0.02):
-        super().__init__("Electrical Test", defect_rate)
+    def __init__(self, defect_rate: float = 0.025):
+        super().__init__("Finish Inspection", defect_rate)
 
-    def process(self, lamp: BedsideLamp) -> Optional[BedsideLamp]:
+    def process(self, table: Table) -> Optional[Table]:
         self.processed += 1
         if self._maybe_defect() is Quality.DEFECTIVE:
             self.rejected += 1
-            self.log(f"REJECT lamp #{lamp.serial}: LED electrical test failed")
+            self.log(f"REJECT table #{table.serial}: finish defect")
             return None
-        self.log(f"PASS lamp #{lamp.serial}: LED powers on")
-        return lamp
+        table.finished = True
+        self.log(f"PASS table #{table.serial}: finish cured")
+        return table
 
 
 class Packaging(Station):
     def __init__(self):
         super().__init__("Packaging")
 
-    def process(self, lamp: BedsideLamp) -> BedsideLamp:
+    def process(self, table: Table) -> Table:
         self.processed += 1
-        lamp.packaged = True
-        self.log(f"packed lamp #{lamp.serial}")
-        return lamp
+        table.packaged = True
+        self.log(f"packed table #{table.serial}")
+        return table
 
 
 class ProductionLine:
-    """Make components, inspect and assemble them, test and package lamps."""
+    """Make table components, inspect, assemble, finish, and package tables."""
 
     COMPONENT_NAMES = COMPONENT_NAMES
 
     def __init__(self):
         self.makers = {
             name: ComponentMaker(name, defect_rate={
-                "base": 0.03,
-                "stem": 0.04,
-                "led_module": 0.06,
-                "shade": 0.035,
+                "tabletop": 0.035,
+                "leg_set": 0.04,
+                "apron_set": 0.03,
+                "hardware_kit": 0.02,
             }[name])
             for name in COMPONENT_NAMES
         }
@@ -167,9 +169,9 @@ class ProductionLine:
         }
         self.assembly = AssemblyStation()
         self.final_qc = FinalInspection("Final Inspection")
-        self.electrical_test = ElectricalTest()
+        self.finish_inspection = FinishInspection()
         self.packaging = Packaging()
-        self.shipped: List[BedsideLamp] = []
+        self.shipped: List[Table] = []
 
     def _refill_bins(self) -> None:
         for name in COMPONENT_NAMES:
@@ -179,26 +181,31 @@ class ProductionLine:
                 if inspected is not None:
                     self.bins[name].append(inspected)
 
-    def _assemble_one(self) -> Optional[BedsideLamp]:
+    def _assemble_one(self) -> Optional[Table]:
         parts = {name: self.bins[name].popleft() for name in COMPONENT_NAMES}
-        lamp = self.assembly.process(parts)
-        lamp = self.final_qc.process(lamp)
-        if lamp is None:
+        table = self.assembly.process(parts)
+        table = self.final_qc.process(table)
+        if table is None:
             return None
-        lamp = self.electrical_test.process(lamp)
-        if lamp is None:
+        table = self.finish_inspection.process(table)
+        if table is None:
             return None
-        return self.packaging.process(lamp)
+        return self.packaging.process(table)
+
+    def produce_one(self) -> Optional[Table]:
+        """Attempt one table using the same component/QC/assembly flow as run()."""
+        self._refill_bins()
+        table = self._assemble_one()
+        if table is not None:
+            self.shipped.append(table)
+        return table
 
     def run(self, target: int) -> None:
         if target <= 0:
             raise ValueError("Production target must be a positive integer.")
-        print(f"\n=== Starting LED bedside-lamp production: target = {target} ===\n")
+        print(f"\n=== Starting wooden-table production: target = {target} ===\n")
         while len(self.shipped) < target:
-            self._refill_bins()
-            lamp = self._assemble_one()
-            if lamp is not None:
-                self.shipped.append(lamp)
+            self.produce_one()
         self._report()
 
     def _report(self) -> None:
@@ -208,7 +215,7 @@ class ProductionLine:
             *self.qcs.values(),
             self.assembly,
             self.final_qc,
-            self.electrical_test,
+            self.finish_inspection,
             self.packaging,
         ]
         for station in stations:
@@ -216,7 +223,7 @@ class ProductionLine:
                 f"{station.name:<20} processed={station.processed:<4} "
                 f"rejected={station.rejected}"
             )
-        print(f"\nPackaged bedside lamps: {len(self.shipped)}")
+        print(f"\nPackaged wooden tables: {len(self.shipped)}")
 
 
 if __name__ == "__main__":
